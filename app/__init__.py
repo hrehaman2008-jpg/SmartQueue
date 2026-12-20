@@ -74,7 +74,12 @@ def create_app(config_object=None):
 
     @app.context_processor
     def inject_now():
-        return {"now": datetime.now}
+        return {
+            "now": datetime.now,
+            "bloodconnect_enabled": bool(
+                (app.config.get("BLOODCONNECT_URL") or "").strip()
+            ),
+        }
 
     # Register blueprints
     from app.routes import bp as main_bp

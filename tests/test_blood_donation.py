@@ -168,6 +168,13 @@ class BloodDonationTest(unittest.TestCase):
         self.assertIn("not available right now", page)
         get_donor.assert_not_called()
 
+    def test_menu_link_hides_when_option_is_off(self):
+        on = self.client.get("/patient/dashboard").get_data(as_text=True)
+        self.assertIn("/patient/blood-donation", on)
+        self.app.config["BLOODCONNECT_URL"] = ""
+        off = self.client.get("/patient/dashboard").get_data(as_text=True)
+        self.assertNotIn("/patient/blood-donation", off)
+
 
 if __name__ == "__main__":
     unittest.main()

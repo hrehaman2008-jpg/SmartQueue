@@ -45,11 +45,13 @@
                            {% if request.endpoint == 'main.patient_history' %}aria-current="page"{% endif %}
                            href="{{ url_for('main.patient_history') }}"><i class="bi bi-clock-history"></i>History</a>
                     </li>
+                    {% if bloodconnect_enabled %}
                     <li class="nav-item">
                         <a class="nav-link {% if request.endpoint == 'main.blood_donation' %}active{% endif %}"
                            {% if request.endpoint == 'main.blood_donation' %}aria-current="page"{% endif %}
                            href="{{ url_for('main.blood_donation') }}"><i class="bi bi-droplet"></i>Blood Donation</a>
                     </li>
+                    {% endif %}
                     {% elif current_user.is_authenticated and current_user.is_doctor %}
                     <li class="nav-item">
                         <a class="nav-link {% if request.endpoint == 'main.doctor_dashboard' %}active{% endif %}"

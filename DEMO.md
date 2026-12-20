@@ -3,11 +3,11 @@
 ## Start the application
 
 ```bash
-# from the project root (C:\Users\ASUS\Documents\SmartQueue)
-venv\Scripts\python run.py
+# from the project root (SmartQueue)
+ENABLE_DEMO_SEEDING=1 .venv/Scripts/python.exe run.py
 ```
 
-Then open: **http://127.0.0.1:5000**
+Then open: **http://127.0.0.1:5001**
 
 Demo accounts (see `README.md` / `app/config.py` for the credentials — not repeated here):
 `patient_demo`, `reception_demo`, `doctor_demo`.

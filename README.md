@@ -81,8 +81,8 @@ curl -X POST http://127.0.0.1:5001/api/integration/tokens \
 
 BloodConnect calls this API when a hospital sets the time for a donation
 visit, and closes the token when the visit is completed or cancelled. Set
-`SMARTQUEUE_URL=http://127.0.0.1:5001` and the same `INTEGRATION_API_KEY` in
-the BloodConnect `.env` file.
+`SMARTQUEUE_URL=http://127.0.0.1:5001` and set `SMARTQUEUE_API_KEY` in the
+BloodConnect `.env` file to the same value as `INTEGRATION_API_KEY` here.
 
 ## Blood donation option (BloodConnect)
 
@@ -109,6 +109,23 @@ Settings in SmartQueue:
 | --- | --- | --- |
 | `BLOODCONNECT_URL` | `http://127.0.0.1:5000` (dev only) | BloodConnect API base URL. Empty turns the option off |
 | `BLOODCONNECT_API_KEY` | `dev-smartqueue-key` (dev only) | Must match `INTEGRATION_API_KEY` in the BloodConnect `.env` |
+
+## Deploy on Vercel
+
+On Vercel, `wsgi.py` uses the production config. Set these environment
+variables in the Vercel project:
+
+| Variable | Why |
+| --- | --- |
+| `FLASK_SECRET_KEY` | Required in production. Use a long random value |
+| `DATABASE_URL` | Optional. Without it, Vercel uses a temporary `/tmp` SQLite file |
+| `INTEGRATION_API_KEY` | Shared key that BloodConnect sends to SmartQueue |
+| `BLOODCONNECT_URL` | Public URL of the BloodConnect API. `127.0.0.1` does not work on Vercel |
+| `BLOODCONNECT_API_KEY` | Same value as `INTEGRATION_API_KEY` in the BloodConnect `.env` |
+| `ENABLE_DEMO_SEEDING` | Set to `1` to create demo accounts. Also set `DEMO_PATIENT_PASSWORD`, `DEMO_DOCTOR_PASSWORD` and `DEMO_RECEPTIONIST_PASSWORD` |
+
+If `BLOODCONNECT_URL` is empty, the Blood Donation option is off and its menu
+link is hidden.
 
 ## Tests
 

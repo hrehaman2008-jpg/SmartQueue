@@ -4,7 +4,7 @@ Run with::
 
     python run.py
 
-The application starts a development server on http://127.0.0.1:5000
+The application starts a development server on http://127.0.0.1:5001
 Use the demo credentials documented in README.md to log in.
 """
 
