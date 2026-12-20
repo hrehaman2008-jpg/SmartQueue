@@ -172,6 +172,11 @@ class Token(db.Model):
     generated_at = db.Column(db.DateTime, default=datetime.utcnow)
     called_at = db.Column(db.DateTime, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)
+    # Set when another app (e.g. BloodConnect) created this token through
+    # /api/integration/tokens. Lets the caller repeat a request safely.
+    external_ref = db.Column(db.String(64), unique=True, nullable=True)
+    # Short description shown in the queue, e.g. "Blood donation visit".
+    purpose = db.Column(db.String(200), nullable=True)
     # Legacy column: earlier versions persisted QR PNGs under static/.
     # QR images are now generated in memory from token_number (see /qr/<n>),
     # so this is no longer written; the column is kept to avoid schema changes.
@@ -194,6 +199,15 @@ class Token(db.Model):
     @property
     def is_completed(self):
         return self.status == "completed"
+
+    @property
+    def display_purpose(self):
+        """Purpose text for staff views: token purpose, then appointment, then walk-in."""
+        if self.purpose:
+            return self.purpose
+        if self.appointment and self.appointment.purpose:
+            return self.appointment.purpose
+        return "Walk-in visit"
 
     @property
     def qr_code_url(self):

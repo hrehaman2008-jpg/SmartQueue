@@ -214,4 +214,71 @@
         </div>
     </div>
 </div>
+
+<div class="row">
+    <div class="col-12 mb-4">
+        <div class="sq-panel">
+            <div class="sq-panel-head">
+                <h3><i class="bi bi-droplet"></i>Blood Availability</h3>
+                {% if selected_blood_hospital and (selected_blood_hospital.blood_bank_room or selected_blood_hospital.blood_bank_floor) %}
+                    <span class="sq-muted-xs">
+                        {% if selected_blood_hospital.blood_bank_room %}{{ selected_blood_hospital.blood_bank_room }}{% endif %}
+                        {% if selected_blood_hospital.blood_bank_room and selected_blood_hospital.blood_bank_floor %} &middot; {% endif %}
+                        {% if selected_blood_hospital.blood_bank_floor %}{{ selected_blood_hospital.blood_bank_floor }}{% endif %}
+                    </span>
+                {% endif %}
+            </div>
+            <div class="sq-panel-body">
+                {% if blood_hospitals %}
+                    <form method="GET" action="{{ url_for('main.receptionist_dashboard') }}"
+                          class="d-flex flex-wrap align-items-end gap-2 mb-3">
+                        <div class="flex-grow-1" style="min-width: 240px;">
+                            <label class="form-label" for="blood_hospital">Hospital</label>
+                            <select class="form-select" id="blood_hospital" name="blood_hospital"
+                                    onchange="this.form.submit()">
+                                {% for row in blood_hospitals %}
+                                    <option value="{{ row.id }}" {% if selected_blood_hospital and row.id == selected_blood_hospital.id %}selected{% endif %}>
+                                        {{ row.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <noscript>
+                            <button type="submit" class="btn btn-soft btn-sm">Show</button>
+                        </noscript>
+                    </form>
+
+                    {% if selected_blood_hospital %}
+                        <div class="row g-3">
+                            {% for group in ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] %}
+                                {% set units = selected_blood_hospital.stock.get(group, 0) %}
+                                <div class="col-6 col-sm-4 col-lg-3">
+                                    <div class="border rounded-3 p-3 h-100">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="fw-bold">{{ group }}</span>
+                                            {% if units == 0 %}
+                                                <span class="badge-status cancelled">None</span>
+                                            {% elif units <= 4 %}
+                                                <span class="badge-status waiting">Low</span>
+                                            {% else %}
+                                                <span class="badge-status completed">Available</span>
+                                            {% endif %}
+                                        </div>
+                                        <div class="small text-muted">
+                                            {{ units }} unit{{ '' if units == 1 else 's' }} available
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% elif blood_status == 'error' %}
+                    <p class="small text-muted mb-0">Blood availability is not reachable right now.</p>
+                {% else %}
+                    <p class="small text-muted mb-0">Blood availability is not available right now.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

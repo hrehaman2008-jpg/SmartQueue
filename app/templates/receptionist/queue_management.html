@@ -108,6 +108,9 @@
                                 <td class="fw-semibold">{{ token.token_number }}</td>
                                 <td>
                                     {{ token.patient.full_name if token.patient else 'Walk-in' }}
+                                    {% if token.purpose %}
+                                        <div class="small text-muted">{{ token.purpose }}</div>
+                                    {% endif %}
                                     {% if loop.first %}
                                         <div class="small text-muted">Next to be called</div>
                                     {% endif %}

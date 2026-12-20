@@ -24,7 +24,8 @@ from flask import (
 from flask_login import current_user, login_user, logout_user, login_required
 from sqlalchemy import or_
 
-from . import db, login_manager
+from . import bloodconnect, csrf, db, login_manager
+from .bloodconnect import BloodConnectError
 from .models import User, Patient, Doctor, Receptionist, Appointment, Token
 from .forms import (
     LoginForm,
@@ -32,6 +33,7 @@ from .forms import (
     PatientProfileForm,
     BookingForm,
     WalkInRegistrationForm,
+    BloodDonationForm,
     CSRFForm,
 )
 from .utils import (
@@ -309,6 +311,104 @@ def patient_profile():
 
 
 # ──────────────────────────────────────────────────────────────────
+# Blood donation option (uses BloodConnect behind the scenes)
+# ──────────────────────────────────────────────────────────────────
+
+
+@bp.route("/patient/blood-donation", methods=["GET", "POST"])
+@patient_only
+def blood_donation():
+    """Register as a blood donor and ask a hospital for a visit.
+
+    The patient signs in only here. SmartQueue passes the donor details to
+    BloodConnect with a service key, so no BloodConnect account is needed.
+    """
+    form = BloodDonationForm()
+    donor = None
+    registered = False
+    hospitals = []
+    visits = []
+    enabled = bloodconnect.enabled()
+
+    if enabled:
+        try:
+            donor = bloodconnect.get_donor(current_user.id)["donor"]
+            registered = True
+        except BloodConnectError as err:
+            if err.status != 404:
+                flash(err.message, "error")
+
+    if form.validate_on_submit():
+        try:
+            bloodconnect.register_donor(
+                current_user.id,
+                {
+                    "full_name": form.full_name.data.strip(),
+                    "phone": form.phone.data.strip(),
+                    "blood_group": form.blood_group.data,
+                    "date_of_birth": form.date_of_birth.data.isoformat(),
+                    "latitude": float(form.latitude.data),
+                    "longitude": float(form.longitude.data),
+                    "location_label": form.location_label.data.strip(),
+                    "consent": True,
+                },
+            )
+        except BloodConnectError as err:
+            flash(err.message, "error")
+        else:
+            flash("You are registered as a blood donor.", "success")
+            return redirect(url_for("main.blood_donation"))
+
+    if registered:
+        try:
+            hospitals = bloodconnect.hospitals(current_user.id)
+            visits = bloodconnect.visits(current_user.id)
+        except BloodConnectError as err:
+            flash(err.message, "error")
+
+    if request.method == "GET" and not registered:
+        patient = get_current_patient()
+        if patient is not None:
+            form.full_name.data = form.full_name.data or patient.full_name
+            form.phone.data = form.phone.data or patient.phone
+            form.date_of_birth.data = form.date_of_birth.data or patient.date_of_birth
+
+    return render_template(
+        "patient/blood_donation.html",
+        form=form,
+        donor=donor,
+        registered=registered,
+        hospitals=hospitals,
+        visits=visits,
+        enabled=enabled,
+    )
+
+
+@bp.route("/patient/blood-donation/visits", methods=["POST"])
+@patient_only
+def blood_donation_request_visit():
+    try:
+        bloodconnect.request_visit(current_user.id, request.form.get("hospital_id", ""))
+    except BloodConnectError as err:
+        flash(err.message, "error")
+    else:
+        flash("Request sent. The hospital will set a time and place.", "success")
+    return redirect(url_for("main.blood_donation"))
+
+
+@bp.route("/patient/blood-donation/visits/<visit_id>/cancel", methods=["POST"])
+@patient_only
+def blood_donation_cancel_visit(visit_id):
+    try:
+        bloodconnect.cancel_visit(current_user.id, visit_id)
+    except BloodConnectError as err:
+        flash(err.message, "error")
+    else:
+        flash("Donation visit cancelled.", "info")
+    return redirect(url_for("main.blood_donation"))
+
+
+# ──────────────────────────────────────────────────────────────────
 # Receptionist routes
 # ──────────────────────────────────────────────────────────────────
 
@@ -338,12 +438,32 @@ def receptionist_dashboard():
         .filter(Token.completed_at >= datetime.utcnow().date())
         .count()
     )
+    blood_hospitals = []
+    blood_status = None
+    selected_blood_hospital = None
+    if bloodconnect.enabled():
+        try:
+            blood_hospitals = bloodconnect.blood_availability()
+            blood_status = "ok"
+        except BloodConnectError:
+            blood_status = "error"
+    else:
+        blood_status = "off"
+    if blood_hospitals:
+        wanted = request.args.get("blood_hospital", "")
+        selected_blood_hospital = next(
+            (row for row in blood_hospitals if row["id"] == wanted), blood_hospitals[0]
+        )
+
     return render_template(
         "receptionist/dashboard.html",
         tokens=tokens,
         serving_tokens=serving_tokens,
         recent_tokens=recent_tokens,
         completed_today=completed_today,
+        blood_hospitals=blood_hospitals,
+        blood_status=blood_status,
+        selected_blood_hospital=selected_blood_hospital,
     )
 
 
@@ -353,44 +473,10 @@ def walk_in_registration():
     """Walk-in registration: create patient + immediate token."""
     form = WalkInRegistrationForm()
     if form.validate_on_submit():
-        phone = form.phone.data.strip()
         try:
-            # Reuse an existing patient profile with the same phone number.
-            # Match on normalized digits so formatting variants ("555-0142" vs
-            # "5550142") resolve to one record instead of colliding on the
-            # shared ``walkin_<digits>`` username — ``Patient.user_id`` is
-            # unique, so a second Patient for the same User would raise
-            # IntegrityError and roll back the whole walk-in.
-            patient = Patient.query.filter_by(phone=phone).first()
-            if patient is None:
-                digits = re.sub(r"\D", "", phone)
-                if digits:
-                    for cand in Patient.query.filter(Patient.phone.isnot(None)).all():
-                        if re.sub(r"\D", "", cand.phone or "") == digits:
-                            patient = cand
-                            break
-            if patient is None:
-                # Derive a stable, safe username from the phone number
-                username = "walkin_" + re.sub(r"[^0-9A-Za-z]", "", phone)
-                user = User.query.filter_by(username=username).first()
-                if user is None:
-                    user = User(username=username, role="patient")
-                    # Random secret: walk-ins never log in, but the account
-                    # must not carry a guessable/empty password hash either.
-                    user.set_password(secrets.token_hex(24))
-                    db.session.add(user)
-                    db.session.flush()
-                patient = Patient(
-                    user_id=user.id,
-                    full_name=form.full_name.data,
-                    phone=phone,
-                    email=form.email.data or None,
-                )
-                db.session.add(patient)
-                db.session.flush()
-            elif form.email.data:
-                # Keep contact details current without touching anything else
-                patient.email = form.email.data
+            patient = _find_or_create_patient(
+                form.full_name.data, form.phone.data, form.email.data or None
+            )
 
             # Create a walk-in token (no doctor assigned — general queue)
             token = Token(
@@ -705,6 +791,121 @@ def api_token_info(token_number):
 
 
 # ──────────────────────────────────────────────────────────────────
+# Integration API (used by BloodConnect and other trusted apps)
+# ──────────────────────────────────────────────────────────────────
+
+def _integration_error():
+    """Return an error response when the caller is not allowed, else None."""
+    key = current_app.config.get("INTEGRATION_API_KEY", "")
+    if not key:
+        return jsonify({"error": "Integration is not configured"}), 503
+    sent = request.headers.get("X-API-Key", "")
+    if not secrets.compare_digest(sent, key):
+        return jsonify({"error": "Invalid API key"}), 401
+    return None
+
+
+def _integration_token_payload(token):
+    """Token fields for another app. Never includes patient contact details."""
+    return {
+        "token_number": token.token_number,
+        "status": token.status,
+        "queue_position": token.queue_position,
+        "purpose": token.display_purpose,
+        "external_ref": token.external_ref,
+    }
+
+
+@bp.route("/api/integration/tokens", methods=["POST"])
+@csrf.exempt
+def integration_create_token():
+    """Create a general-queue token for a person from another app.
+
+    Idempotent per ``external_ref``: a repeated request returns the same
+    token with HTTP 200 instead of creating a second one.
+    """
+    error = _integration_error()
+    if error is not None:
+        return error
+    data = request.get_json(silent=True) or {}
+    external_ref = str(data.get("external_ref") or "").strip()
+    full_name = str(data.get("full_name") or "").strip()
+    if not external_ref or len(external_ref) > 64:
+        return jsonify({"error": "external_ref is required (max 64 characters)"}), 400
+    if not full_name or len(full_name) > 120:
+        return jsonify({"error": "full_name is required (max 120 characters)"}), 400
+
+    phone = str(data.get("phone") or "").strip()[:20]
+    purpose = str(data.get("purpose") or "").strip()[:200] or "External visit"
+    email = str(data.get("email") or "").strip()[:120] or None
+
+    existing = Token.query.filter_by(external_ref=external_ref).first()
+    if existing is not None:
+        return jsonify({"token": _integration_token_payload(existing)}), 200
+
+    try:
+        patient = _find_or_create_patient(full_name, phone, email)
+        token = Token(
+            patient_id=patient.id,
+            doctor_id=None,
+            token_number=generate_token_number(),
+            status="active",
+            purpose=purpose,
+            external_ref=external_ref,
+        )
+        db.session.add(token)
+        db.session.flush()
+        recalc_queue_positions(None)  # external tokens join the general queue
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Integration token creation failed")
+        return jsonify({"error": "Could not create the token"}), 500
+
+    return jsonify({"token": _integration_token_payload(token)}), 201
+
+
+@bp.route("/api/integration/tokens/<external_ref>")
+@csrf.exempt
+def integration_token_info(external_ref):
+    """Current status of a token created through the integration API."""
+    error = _integration_error()
+    if error is not None:
+        return error
+    token = Token.query.filter_by(external_ref=external_ref).first()
+    if token is None:
+        return jsonify({"error": "Token not found"}), 404
+    return jsonify({"token": _integration_token_payload(token)})
+
+
+@bp.route("/api/integration/tokens/<external_ref>/status", methods=["POST"])
+@csrf.exempt
+def integration_set_token_status(external_ref):
+    """Close a token from another app: status is ``completed`` or ``skipped``."""
+    error = _integration_error()
+    if error is not None:
+        return error
+    data = request.get_json(silent=True) or {}
+    status = str(data.get("status") or "").strip().lower()
+    if status not in ("completed", "skipped"):
+        return jsonify({"error": "status must be completed or skipped"}), 400
+
+    token = Token.query.filter_by(external_ref=external_ref).first()
+    if token is None:
+        return jsonify({"error": "Token not found"}), 404
+    if token.status in ("completed", "skipped"):
+        return jsonify({"token": _integration_token_payload(token)}), 200
+
+    was_general = token.doctor_id is None
+    token.status = status
+    token.completed_at = datetime.utcnow()
+    db.session.commit()
+    recalc_queue_positions(None if was_general else token.doctor_id)
+    db.session.commit()
+    return jsonify({"token": _integration_token_payload(token)}), 200
+
+
+# ──────────────────────────────────────────────────────────────────
 # Error handlers
 # ──────────────────────────────────────────────────────────────────
 
@@ -724,6 +925,52 @@ def not_found_error(e):
 # ──────────────────────────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────────────────────────
+
+
+def _find_or_create_patient(full_name, phone, email=None):
+    """Reuse a patient profile with the same phone, or create a walk-in account.
+
+    Used by the receptionist walk-in form and the integration API. The
+    shared ``walkin_<digits>`` username keeps one user per phone number;
+    walk-ins never log in and carry a random password.
+    """
+    phone = (phone or "").strip()
+    patient = Patient.query.filter_by(phone=phone).first() if phone else None
+    if patient is None and phone:
+        # Match on normalized digits so formatting variants ("555-0142" vs
+        # "5550142") resolve to one record instead of colliding on the
+        # shared ``walkin_<digits>`` username — ``Patient.user_id`` is
+        # unique, so a second Patient for the same User would raise
+        # IntegrityError and roll back the whole visit.
+        digits = re.sub(r"\D", "", phone)
+        if digits:
+            for cand in Patient.query.filter(Patient.phone.isnot(None)).all():
+                if re.sub(r"\D", "", cand.phone or "") == digits:
+                    patient = cand
+                    break
+    if patient is None:
+        suffix = re.sub(r"[^0-9A-Za-z]", "", phone) or secrets.token_hex(4)
+        username = "walkin_" + suffix
+        user = User.query.filter_by(username=username).first()
+        if user is None:
+            user = User(username=username, role="patient")
+            # Random secret: walk-ins never log in, but the account must
+            # not carry a guessable/empty password hash either.
+            user.set_password(secrets.token_hex(24))
+            db.session.add(user)
+            db.session.flush()
+        patient = Patient(
+            user_id=user.id,
+            full_name=full_name,
+            phone=phone or None,
+            email=email or None,
+        )
+        db.session.add(patient)
+        db.session.flush()
+    elif email:
+        # Keep contact details current without touching anything else.
+        patient.email = email
+    return patient
 
 
 def can_view_token(token):

@@ -60,7 +60,7 @@
                     <div>
                         <div class="h5 fw-bold mb-0">{{ called_token.patient.full_name }}</div>
                         <small class="text-muted">
-                            {{ called_token.appointment.purpose if called_token.appointment else 'Walk-in visit' }}
+                            {{ called_token.display_purpose }}
                             {% if called_token.called_at %}
                                 &middot; called {{ called_token.called_at.strftime('%I:%M %p') }}
                             {% endif %}
@@ -159,7 +159,7 @@
                                     </div>
                                 </td>
                                 <td class="text-muted sq-hide-sm">
-                                    {{ token.appointment.purpose if token.appointment else 'Walk-in visit' }}
+                                    {{ token.display_purpose }}
                                 </td>
                                 <td class="text-end">
                                     <form action="{{ url_for('main.skip_token', token_id=token.id) }}" method="POST"

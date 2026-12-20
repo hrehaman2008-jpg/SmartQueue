@@ -41,6 +41,15 @@ class BaseConfig:
     # as UTC. Default preserves the historical "input is UTC" behaviour.
     CLINIC_TIMEZONE = os.getenv("CLINIC_TIMEZONE", "UTC")
 
+    # Integration API for other apps (for example BloodConnect).
+    # The endpoints under /api/integration return 503 when this is empty.
+    INTEGRATION_API_KEY = os.getenv("INTEGRATION_API_KEY", "dev-smartqueue-key")
+
+    # BloodConnect link (blood donation option). SmartQueue is the only login.
+    # An empty URL turns the blood donation option off.
+    BLOODCONNECT_URL = os.getenv("BLOODCONNECT_URL", "http://127.0.0.1:5000").rstrip("/")
+    BLOODCONNECT_API_KEY = os.getenv("BLOODCONNECT_API_KEY", "dev-smartqueue-key")
+
     # Session and security
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
@@ -88,6 +97,11 @@ class ProductionConfig(BaseConfig):
     #   DEMO_*_PASSWORD env vars, never from the published defaults.
     REQUIRE_UNIQUE_SECRET = True
     DEMO_SEEDING_ALLOW_DEFAULT_PASSWORDS = False
+    # Production must set INTEGRATION_API_KEY explicitly; empty disables the API.
+    INTEGRATION_API_KEY = os.getenv("INTEGRATION_API_KEY", "")
+    # Production must set the BloodConnect link explicitly; empty disables the option.
+    BLOODCONNECT_URL = os.getenv("BLOODCONNECT_URL", "").rstrip("/")
+    BLOODCONNECT_API_KEY = os.getenv("BLOODCONNECT_API_KEY", "")
 
 
 class TestingConfig(BaseConfig):

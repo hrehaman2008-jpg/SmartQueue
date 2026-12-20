@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+
+{% block title %}Blood Donation - SmartQueue{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2><span class="page-header-icon"><i class="bi bi-droplet"></i></span>Blood Donation</h2>
+        <p class="page-subtitle">
+            This is an option in SmartQueue. You use your SmartQueue login only &mdash; no second account is needed.
+        </p>
+    </div>
+</div>
+
+{% if not enabled %}
+    <div class="sq-panel">
+        <div class="sq-panel-body">
+            <div class="sq-empty py-4">
+                <i class="bi bi-droplet"></i>
+                <p class="sq-empty-title">Blood donation is not available right now</p>
+                <p>The blood donation service is switched off. Please try again later.</p>
+            </div>
+        </div>
+    </div>
+{% elif not registered %}
+    <div class="row justify-content-center">
+        <div class="col-lg-9">
+            <div class="sq-panel">
+                <div class="sq-panel-head">
+                    <h3><i class="bi bi-droplet-half"></i>Register as a blood donor</h3>
+                </div>
+                <div class="sq-panel-body">
+                    {% if form.errors %}
+                        <div class="sq-error-summary" role="alert">
+                            <i class="bi bi-exclamation-triangle"></i>
+                            <span>Please correct the highlighted fields below and try again.</span>
+                        </div>
+                    {% endif %}
+
+                    <form method="POST" action="{{ url_for('main.blood_donation') }}" novalidate>
+                        {{ form.hidden_tag() }}
+
+                        <div class="mb-3">
+                            {{ form.full_name.label(class="form-label") }}
+                            {{ form.full_name(
+                                class="form-control" + (' is-invalid' if form.full_name.errors else ''),
+                                autocomplete="name"
+                            ) }}
+                            {% if form.full_name.errors %}
+                                <div class="invalid-feedback d-block" role="alert">{{ form.full_name.errors[0] }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                {{ form.phone.label(class="form-label") }}
+                                {{ form.phone(
+                                    class="form-control" + (' is-invalid' if form.phone.errors else ''),
+                                    autocomplete="tel", inputmode="tel"
+                                ) }}
+                                {% if form.phone.errors %}
+                                    <div class="invalid-feedback d-block" role="alert">{{ form.phone.errors[0] }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                {{ form.blood_group.label(class="form-label") }}
+                                {{ form.blood_group(
+                                    class="form-select" + (' is-invalid' if form.blood_group.errors else '')
+                                ) }}
+                                {% if form.blood_group.errors %}
+                                    <div class="invalid-feedback d-block" role="alert">{{ form.blood_group.errors[0] }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                {{ form.date_of_birth.label(class="form-label") }}
+                                {{ form.date_of_birth(
+                                    class="form-control" + (' is-invalid' if form.date_of_birth.errors else '')
+                                ) }}
+                                {% if form.date_of_birth.errors %}
+                                    <div class="invalid-feedback d-block" role="alert">{{ form.date_of_birth.errors[0] }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                {{ form.location_label.label(class="form-label") }}
+                                {{ form.location_label(
+                                    class="form-control" + (' is-invalid' if form.location_label.errors else ''),
+                                    placeholder="For example: Indiranagar, Bengaluru"
+                                ) }}
+                                {% if form.location_label.errors %}
+                                    <div class="invalid-feedback d-block" role="alert">{{ form.location_label.errors[0] }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                {{ form.latitude.label(class="form-label") }}
+                                {{ form.latitude(
+                                    class="form-control" + (' is-invalid' if form.latitude.errors else ''),
+                                    inputmode="decimal", placeholder="12.97"
+                                ) }}
+                                {% if form.latitude.errors %}
+                                    <div class="invalid-feedback d-block" role="alert">{{ form.latitude.errors[0] }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                {{ form.longitude.label(class="form-label") }}
+                                {{ form.longitude(
+                                    class="form-control" + (' is-invalid' if form.longitude.errors else ''),
+                                    inputmode="decimal", placeholder="77.59"
+                                ) }}
+                                {% if form.longitude.errors %}
+                                    <div class="invalid-feedback d-block" role="alert">{{ form.longitude.errors[0] }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="form-check mb-3">
+                            {{ form.consent(class="form-check-input" + (' is-invalid' if form.consent.errors else '')) }}
+                            {{ form.consent.label(class="form-check-label") }}
+                            {% if form.consent.errors %}
+                                <div class="invalid-feedback d-block" role="alert">{{ form.consent.errors[0] }}</div>
+                            {% endif %}
+                            <p class="small text-muted mt-1 mb-0">
+                                Your location is stored rounded to about 1 km. A hospital sees your name and phone only after you accept its request.
+                            </p>
+                        </div>
+
+                        {{ form.submit(class="btn btn-primary") }}
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="sq-panel mb-4">
+        <div class="sq-panel-head">
+            <h3><i class="bi bi-heart-pulse"></i>Your donor profile</h3>
+            <span class="badge-status completed">Registered</span>
+        </div>
+        <div class="sq-panel-body">
+            <dl class="sq-kv mb-0">
+                <div class="sq-kv-row">
+                    <dt class="sq-kv-label">Name</dt>
+                    <dd class="sq-kv-value">{{ donor.full_name }}</dd>
+                </div>
+                <div class="sq-kv-row">
+                    <dt class="sq-kv-label">Blood group</dt>
+                    <dd class="sq-kv-value">{{ donor.blood_group }}</dd>
+                </div>
+                <div class="sq-kv-row">
+                    <dt class="sq-kv-label">Area</dt>
+                    <dd class="sq-kv-value">{{ donor.location_label }}</dd>
+                </div>
+                <div class="sq-kv-row">
+                    <dt class="sq-kv-label">Consent</dt>
+                    <dd class="sq-kv-value">{{ donor.consent_status|capitalize }}</dd>
+                </div>
+            </dl>
+        </div>
+    </div>
+
+    <div class="sq-panel mb-4">
+        <div class="sq-panel-head">
+            <h3><i class="bi bi-calendar2-check"></i>Your donation visits</h3>
+        </div>
+        <div class="sq-panel-body">
+            {% if visits %}
+                <div class="d-flex flex-column gap-3">
+                    {% for visit in visits %}
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                            <div>
+                                <p class="mb-1 fw-semibold">{{ visit.hospital.name }}</p>
+                                {% if visit.hospital.blood_bank_room or visit.hospital.blood_bank_floor %}
+                                    <p class="mb-1 small text-muted">
+                                        <i class="bi bi-geo-alt me-1"></i>
+                                        {% if visit.hospital.blood_bank_room %}{{ visit.hospital.blood_bank_room }}{% endif %}
+                                        {% if visit.hospital.blood_bank_room and visit.hospital.blood_bank_floor %} &middot; {% endif %}
+                                        {% if visit.hospital.blood_bank_floor %}{{ visit.hospital.blood_bank_floor }}{% endif %}
+                                    </p>
+                                {% endif %}
+                                {% if visit.scheduled_at %}
+                                    <p class="mb-1 small text-muted">
+                                        <i class="bi bi-clock me-1"></i>{{ visit.scheduled_at[:10] }}
+                                        {{ visit.scheduled_at[11:16] }} &middot; {{ visit.place }}
+                                    </p>
+                                {% endif %}
+                                {% if visit.queue_token %}
+                                    <p class="mb-0 small fw-semibold text-success">
+                                        Queue token {{ visit.queue_token }} &mdash; show this at the blood bank
+                                    </p>
+                                {% endif %}
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge-status {{ 'completed' if visit.status == 'COMPLETED' else 'cancelled' if visit.status == 'CANCELLED' else 'scheduled' }}">
+                                    {{ visit.status|replace('_', ' ')|capitalize }}
+                                </span>
+                                {% if visit.status in ('REQUESTED', 'SCHEDULED') %}
+                                    <form action="{{ url_for('main.blood_donation_cancel_visit', visit_id=visit.id) }}"
+                                          method="POST"
+                                          data-confirm="Cancel the donation visit at {{ visit.hospital.name }}?">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-soft btn-sm">Cancel</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% if not loop.last %}<hr class="sq-divider my-0">{% endif %}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="sq-empty py-4">
+                    <i class="bi bi-calendar-x"></i>
+                    <p class="sq-empty-title">No donation visit yet</p>
+                    <p>Pick a verified hospital below and ask for a donation time.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="sq-panel">
+        <div class="sq-panel-head">
+            <h3><i class="bi bi-hospital"></i>Hospitals where you can donate</h3>
+            <span class="sq-muted-xs">{{ hospitals|length }} verified</span>
+        </div>
+        <div class="sq-panel-body">
+            {% if hospitals %}
+                <div class="d-flex flex-column gap-3">
+                    {% for row in hospitals %}
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                            <div>
+                                <p class="mb-1 fw-semibold">{{ row.name }}</p>
+                                <p class="mb-0 small text-muted">
+                                    {{ row.address }}{% if row.distance_km is not none %} &middot; {{ row.distance_km }} km away{% endif %}
+                                </p>
+                                {% if row.blood_bank_room or row.blood_bank_floor %}
+                                    <p class="mb-0 small text-muted">
+                                        <i class="bi bi-geo-alt me-1"></i>
+                                        {% if row.blood_bank_room %}{{ row.blood_bank_room }}{% endif %}
+                                        {% if row.blood_bank_room and row.blood_bank_floor %} &middot; {% endif %}
+                                        {% if row.blood_bank_floor %}{{ row.blood_bank_floor }}{% endif %}
+                                    </p>
+                                {% endif %}
+                            </div>
+                            {% if row.open_visit %}
+                                <span class="badge-status waiting">Requested</span>
+                            {% else %}
+                                <form action="{{ url_for('main.blood_donation_request_visit') }}" method="POST">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="hospital_id" value="{{ row.id }}">
+                                    <button type="submit" class="btn btn-soft btn-sm">
+                                        <i class="bi bi-droplet"></i>Ask to donate
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                        {% if not loop.last %}<hr class="sq-divider my-0">{% endif %}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-muted mb-0">No verified hospital is listed yet.</p>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

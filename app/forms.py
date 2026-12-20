@@ -13,9 +13,11 @@ from wtforms import (
     PasswordField,
     EmailField,
     IntegerField,
+    FloatField,
     DateField,
     TimeField,
     SelectField,
+    SubmitField,
     TextAreaField,
     ValidationError,
 )
@@ -27,6 +29,7 @@ from wtforms.validators import (
     InputRequired,
     Optional,
     Regexp,
+    NumberRange,
 )
 
 from app.models import User, Doctor, Patient
@@ -158,6 +161,42 @@ class WalkInRegistrationForm(FlaskForm):
     phone = StringField("Phone Number", validators=[DataRequired()])
     email = EmailField("Email", validators=[Optional(), Email()])
     reason = TextAreaField("Reason for visit", validators=[Optional(), Length(max=200)])
+
+
+class BloodDonationForm(FlaskForm):
+    """Opt in to blood donation. BloodConnect checks the medical rules."""
+
+    full_name = StringField("Full Name", validators=[DataRequired(), Length(min=2, max=120)])
+    phone = StringField("Mobile Number", validators=[DataRequired(), Length(min=10, max=20)])
+    blood_group = SelectField(
+        "Blood Group",
+        choices=[
+            ("O+", "O+"),
+            ("O-", "O-"),
+            ("A+", "A+"),
+            ("A-", "A-"),
+            ("B+", "B+"),
+            ("B-", "B-"),
+            ("AB+", "AB+"),
+            ("AB-", "AB-"),
+        ],
+        validators=[DataRequired()],
+    )
+    date_of_birth = DateField("Date of Birth", validators=[DataRequired()])
+    location_label = StringField(
+        "Area and City", validators=[DataRequired(), Length(min=2, max=120)]
+    )
+    latitude = FloatField(
+        "Latitude", validators=[DataRequired(), NumberRange(min=-90, max=90)]
+    )
+    longitude = FloatField(
+        "Longitude", validators=[DataRequired(), NumberRange(min=-180, max=180)]
+    )
+    consent = BooleanField(
+        "I agree to be contacted when a verified hospital needs my blood group.",
+        validators=[DataRequired(message="Tick the consent box to register.")],
+    )
+    submit = SubmitField("Register as a blood donor")
 
 
 class CSRFForm(FlaskForm):
